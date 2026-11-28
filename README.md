@@ -1,5 +1,7 @@
 # Shared Facts
 
+**Versioned, reviewable shared context for AI agents and multiple devices.**
+
 让 Windows、macOS 和不同智能体读到同一条已发布事实，让离线草稿、审阅中的候选和已生效的状态有明确区别。
 
 每条共享记录在指定 Git 分支上有一个固定 ID 和文件路径。智能体读取记录时同时得到 commit SHA。它可以整理候选，但候选必须经过对照、审阅和合并。第二个设备从上游读回实际内容后，才确认发布完成。
@@ -12,6 +14,19 @@ flowchart LR
     D --> B
     B -->|"另一设备拉取并核对"| E["发布回执"]
 ```
+
+## 架构定位与适用边界
+
+Shared Facts 解决的是跨客户端的**事实发布与读回**，不是完整的 Agent Runtime、通用记忆数据库或多模型调度器。部署方可以将它接到已有工具路由、任务验收和文档检查流程中，而无需复制第二套状态。
+
+| 层次 | 职责 |
+| --- | --- |
+| 业务原始证据 | 由所属系统保管，不以共享摘要替代 |
+| 已发布事实 | 指定 Git 分支、固定记录 ID 和可核验版本 |
+| 执行与审阅 | 调用方自己的 Agent、权限、任务与测试 |
+| 交付确认 | 合并后从独立读取端核验实际记录 |
+
+工具安装、升级或替换时，建议部署方在既有能力登记中更新宿主、版本、适用任务、调用入口、授权和备用路径；经过真实调用验收后，再发布必要的共享路由差异。工具注册或连接成功不等于业务完成。文档链接检查、入口长度预算、过时引用和代码变更提醒可作为部署方现有 CI 的补充；这些并不是本仓库内置的自动发现或文档治理功能。
 
 ## Agents MCP Skill
 
@@ -46,6 +61,6 @@ Windows 上可用 `py -3.12`，macOS/Linux 可用 `python3`。推荐先创建虚
 
 Shared Facts is an agent-first reference implementation for sharing reviewed records across devices. One Git branch owns the published version of each record. An agent can prepare a candidate offline, reconcile it after reconnecting, submit it for review, and confirm it by fetching the merged record from another clone. The optional MCP adapter exposes allowlisted records through stdio or authenticated Streamable HTTP.
 
-Start with [AGENTS.md](AGENTS.md) or run the [setup launcher](docs/quick-setup.md) for your platform. Run `python -m pip install -r requirements-mcp.txt` in a virtual environment, then run `python -m unittest discover -s tests -v`. The demo uses synthetic data and two temporary local Git clones. See [deployment](docs/deployment.md), [client integration](docs/agents.md), [remote access](docs/remote.md), [device control and DevSpace](docs/devices.md), and [acceptance](docs/acceptance.md) for the full operator runbook.
+Use this as a shared-state and publication layer, not as an agent scheduler or universal memory engine. Existing tool registries and CI may publish reviewed capability summaries; actual tool availability and workflow acceptance remain client-specific. Start with [AGENTS.md](AGENTS.md) or run the [setup launcher](docs/quick-setup.md) for your platform. Run `python -m pip install -r requirements-mcp.txt` in a virtual environment, then run `python -m unittest discover -s tests -v`. The demo uses synthetic data and two temporary local Git clones. See [deployment](docs/deployment.md), [client integration](docs/agents.md), [remote access](docs/remote.md), [device control and DevSpace](docs/devices.md), and [acceptance](docs/acceptance.md) for the full operator runbook.
 
 Licensed under [MIT](LICENSE).
