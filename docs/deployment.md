@@ -18,11 +18,11 @@ GitHub 创建入口见 [创建仓库](https://docs.github.com/en/repositories/cr
 
 ## 3. 写入、审阅和读回
 
-以下命令从公开代码库根目录运行。`../shared-data` 是私有仓库，`../intake-candidate.json` 在两个仓库外部。替换成真实位置。若用非默认发布分支，在子命令前加 `--remote <name> --branch <branch>`；两者使用小写短名。
+以下命令从公开代码库根目录运行。将 `BASE_SHA_FROM_SNAPSHOT` 换成第一条命令返回的完整 `revision`；它必须是你实际据以编写拟修改内容的版本。`../shared-data` 是私有仓库，`../intake-candidate.json` 在两个仓库外部。替换成真实位置。若用非默认发布分支，在子命令前加 `--remote <name> --branch <branch>`；两者使用小写短名。
 
 ```sh
 python facts.py --repo ../shared-data snapshot intake --refresh
-python facts.py --repo ../shared-data candidate intake examples/reviewed.json --refresh --out ../intake-candidate.json
+python facts.py --repo ../shared-data candidate intake examples/reviewed.json --base-revision BASE_SHA_FROM_SNAPSHOT --out ../intake-candidate.json
 python facts.py --repo ../shared-data plan ../intake-candidate.json
 git -C ../shared-data switch -c proposal/review-intake origin/main
 python facts.py --repo ../shared-data apply ../intake-candidate.json
@@ -31,6 +31,8 @@ git -C ../shared-data diff --cached -- records/intake.json
 git -C ../shared-data commit -m "Review intake"
 git -C ../shared-data push -u origin proposal/review-intake
 ```
+
+不要为通过检查而用最新 SHA 替换原读取版本。需要抓取缺失的 Git 对象时，`candidate` 可以附加 `--refresh`；这不会改变显式指定的基准。旧候选文件格式不变；调用 `candidate` 的脚本需显式传入 `--base-revision`。
 
 在 GitHub 开 PR，base 选发布分支，compare 选 `proposal/review-intake`。提交记录 ID、原始 base SHA、证据 ID 和验证结果。审阅者核对整份 PR diff，确认每个变化有证据且范围正确。如果目标记录已变化，在最新版本上重新核对三方内容并创建新候选。使用逐条单行记录，使 Git 对同一记录的并发变更也会直接产生合并冲突。真实迁移、归并或废弃记录由审阅者核查后用状态字段表达。
 
@@ -46,7 +48,7 @@ python facts.py --repo ../shared-data verify ../intake-candidate.json
 
 | 现象 | 智能体下一步 |
 | --- | --- |
-| 设备离线，仍能读缓存 | 用 `snapshot` 读取已抓取 SHA，并标注 `cache-freshness-unknown`。创建候选时省略 `--refresh`，将候选留在本地 inbox。连接恢复后先执行 `plan`。 |
+| 设备离线，仍能读缓存 | 用 `snapshot` 读取已抓取 SHA，并标注 `cache-freshness-unknown`。创建候选时用该 SHA 作为 `--base-revision` 并省略 `--refresh`，将候选留在本地 inbox。连接恢复后先执行 `plan`。 |
 | `plan` 返回 `conflict` | 保留原候选。读取其 base 记录、当前上游记录和拟写内容。核实证据或让负责人选择，再从新 base 创建新候选。避免 force push 和覆盖式合并。 |
 | 上游变了，目标记录没变 | `plan` 可继续。用最新 `origin/main` 新建干净提案分支后再 `apply`。旧分支已有修改时先保留并对照 diff。 |
 | `apply` 拒绝 | 检查是否在 `proposal/` 分支、HEAD 是否与抓取 SHA 一致、工作区是否有其他改动。用新 worktree 或新克隆隔离，保留用户的改动。 |

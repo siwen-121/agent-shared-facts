@@ -50,9 +50,15 @@ class SharedFactsTests(unittest.TestCase):
         self.assertEqual(result.returncode, code, result.stderr.decode())
         return json.loads(result.stdout) if result.stdout else None
 
-    def candidate(self, key="intake", name="candidate.json"):
+    def candidate(self, key="intake", name="candidate.json", base=None, refresh=False):
         path = self.home / name
-        self.cli(self.reader, "candidate", key, str(ROOT / "examples/reviewed.json"), "--out", str(path))
+        if base is None:
+            base = self.cli(self.reader, "snapshot", key)
+        args = ["candidate", key, str(ROOT / "examples/reviewed.json"),
+                "--base-revision", base["revision"], "--out", str(path)]
+        if refresh:
+            args.append("--refresh")
+        self.cli(self.reader, *args)
         return str(path)
 
     def publish(self, key, state):
@@ -94,9 +100,27 @@ class SharedFactsTests(unittest.TestCase):
         self.assertEqual(self.cli(self.reader, "plan", candidate, code=2)["status"], "conflict")
         self.assertEqual(self.cli(self.reader, "apply", candidate, code=2)["status"], "conflict")
 
+    def test_candidate_preserves_original_read_across_refresh(self):
+        base = self.cli(self.reader, "snapshot", "intake", "--refresh")
+        self.publish("intake", "cancelled")
+        candidate = self.candidate(base=base, refresh=True)
+        self.assertEqual(json.loads(Path(candidate).read_bytes())["base"], base["revision"])
+        self.assertEqual(self.cli(self.reader, "plan", candidate, code=2)["status"], "conflict")
+        self.assertEqual(self.cli(self.reader, "apply", candidate, code=2)["status"], "conflict")
+
+    def test_candidate_required_revision_and_checkout_root(self):
+        sample = str(ROOT / "examples/reviewed.json")
+        self.cli(self.reader, "candidate", "intake", sample, code=2)
+        self.cli(self.reader, "candidate", "intake", sample, "--base-revision", "main", code=1)
+        self.cli(self.reader / "records", "snapshot", "intake", code=1)
+        worktree = self.home / "detached-reader"
+        self.run_git(self.reader, "worktree", "add", "--detach", str(worktree), "HEAD")
+        self.assertEqual(self.cli(worktree, "snapshot", "intake")["record"]["state"], "queued")
+
     def test_disjoint_update_and_clean_proposal(self):
-        candidate = self.candidate("second")
+        base = self.cli(self.reader, "snapshot", "second", "--refresh")
         self.publish("intake", "changed")
+        candidate = self.candidate("second", base=base, refresh=True)
         self.assertEqual(self.cli(self.reader, "plan", candidate)["status"], "ready")
         self.run_git(self.reader, "switch", "-c", "proposal/create-second")
         self.cli(self.reader, "apply", candidate, code=1)

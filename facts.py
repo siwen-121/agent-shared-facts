@@ -87,6 +87,9 @@ class Store:
         self.remote = valid_key(remote)
         self.branch = valid_key(branch)
         self.ref = f"refs/remotes/{remote}/{branch}"
+        root = Path(os.fsdecode(self.git("rev-parse", "--show-toplevel").rstrip(b"\r\n"))).resolve()
+        if self.repo != root:
+            raise FactError("--repo must point to the root of the shared-data checkout or worktree.")
 
     def git(self, *args, timeout=15):
         try:
@@ -130,9 +133,14 @@ class Store:
         return {"id": key, "revision": revision, "record": record,
                 "read": "fetched" if refresh else "cache-freshness-unknown"}
 
-    def candidate(self, key, record, refresh=False):
-        snapshot = self.snapshot(key, refresh)
-        return {"id": key, "base": snapshot["revision"], "before": fingerprint(snapshot["record"]),
+    def candidate(self, key, record, *, base_revision, refresh=False):
+        valid_key(key)
+        if not isinstance(base_revision, str) or not SHA.fullmatch(base_revision):
+            raise FactError("Use the full revision from the snapshot used to prepare this record.")
+        if refresh:
+            self.pin(True)
+        base_record = self.record(base_revision, key)
+        return {"id": key, "base": base_revision, "before": fingerprint(base_record),
                 "record": validate_record(record)}
 
     def plan(self, proposal, refresh=True):
@@ -192,6 +200,8 @@ def main():
         command.add_argument("--refresh", action="store_true")
         if name == "candidate":
             command.add_argument("record")
+            command.add_argument("--base-revision", required=True,
+                                 help="Full revision from the snapshot used to prepare the intended record.")
             command.add_argument("--out", type=Path, help="Write UTF-8 JSON to a new file.")
     for name in ("plan", "apply", "verify"):
         sub.add_parser(name).add_argument("candidate")
@@ -201,7 +211,8 @@ def main():
         if args.action == "snapshot":
             result = store.snapshot(args.id, args.refresh)
         elif args.action == "candidate":
-            result = store.candidate(args.id, file_json(args.record), args.refresh)
+            result = store.candidate(args.id, file_json(args.record),
+                                     base_revision=args.base_revision, refresh=args.refresh)
         else:
             proposal = file_json(args.candidate)
             if args.action == "apply":
